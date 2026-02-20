@@ -1,0 +1,272 @@
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+-- ============================================================================
+-- Neurone de base avec activation ReLU
+-- ============================================================================
+entity neuron_relu is
+    generic(
+        WIDTH : integer := 16
+    );
+    port(
+        x1, x2 : in  signed(WIDTH-1 downto 0);
+        w1, w2 : in  signed(WIDTH-1 downto 0);
+        bias   : in  signed(WIDTH-1 downto 0);
+        y      : out signed(WIDTH-1 downto 0)
+    );
+end entity;
+
+architecture rtl of neuron_relu is
+    signal mult1 : signed(2*WIDTH-1 downto 0);
+    signal mult2 : signed(2*WIDTH-1 downto 0);
+    signal sum   : signed(WIDTH-1 downto 0);
+begin
+    mult1 <= x1 * w1;
+    mult2 <= x2 * w2;
+    
+    sum <= resize(shift_right(mult1, 8), WIDTH) +
+           resize(shift_right(mult2, 8), WIDTH) +
+           bias;
+
+    y <= (others => '0') when sum < 0 else sum;
+end architecture;
+
+
+-- ============================================================================
+-- Réseau pour porte AND - Architecture: 2 inputs ? 1 output
+-- Formule: AND(x1, x2) = 1 si (x1=1 ET x2=1), sinon 0
+-- ============================================================================
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity neural_and_gate is
+    generic(
+        WIDTH : integer := 16
+    );
+    port(
+        x1, x2 : in  signed(WIDTH-1 downto 0);  -- 2 inputs
+        y      : out signed(WIDTH-1 downto 0)   -- 1 output
+    );
+end entity;
+
+architecture rtl of neural_and_gate is
+    signal h1 : signed(WIDTH-1 downto 0);
+    
+    constant w11 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant w12 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant b1  : signed(WIDTH-1 downto 0) := to_signed(-384, WIDTH);
+    
+    constant wo1 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant bo  : signed(WIDTH-1 downto 0) := to_signed(0, WIDTH);
+    
+    signal mult_o : signed(2*WIDTH-1 downto 0);
+    
+    component neuron_relu
+        generic(WIDTH : integer := 16);
+        port(
+            x1, x2 : in  signed(WIDTH-1 downto 0);
+            w1, w2 : in  signed(WIDTH-1 downto 0);
+            bias   : in  signed(WIDTH-1 downto 0);
+            y      : out signed(WIDTH-1 downto 0)
+        );
+    end component;
+begin
+    NEURON: neuron_relu
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, w1 => w11, w2 => w12, bias => b1, y => h1);
+    
+    mult_o <= h1 * wo1;
+    y <= resize(shift_right(mult_o, 8), WIDTH) + bo;
+end architecture;
+
+
+-- ============================================================================
+-- Réseau pour porte OR - Architecture: 2 inputs ? 1 output
+-- Formule: OR(x1, x2) = 1 si (x1=1 OU x2=1), sinon 0
+-- ============================================================================
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity neural_or_gate is
+    generic(
+        WIDTH : integer := 16
+    );
+    port(
+        x1, x2 : in  signed(WIDTH-1 downto 0);  -- 2 inputs
+        y      : out signed(WIDTH-1 downto 0)   -- 1 output
+    );
+end entity;
+
+architecture rtl of neural_or_gate is
+    signal h1 : signed(WIDTH-1 downto 0);
+    
+    constant w11 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant w12 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant b1  : signed(WIDTH-1 downto 0) := to_signed(-128, WIDTH);
+    
+    constant wo1 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant bo  : signed(WIDTH-1 downto 0) := to_signed(0, WIDTH);
+    
+    signal mult_o : signed(2*WIDTH-1 downto 0);
+    
+    component neuron_relu
+        generic(WIDTH : integer := 16);
+        port(
+            x1, x2 : in  signed(WIDTH-1 downto 0);
+            w1, w2 : in  signed(WIDTH-1 downto 0);
+            bias   : in  signed(WIDTH-1 downto 0);
+            y      : out signed(WIDTH-1 downto 0)
+        );
+    end component;
+begin
+    NEURON: neuron_relu
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, w1 => w11, w2 => w12, bias => b1, y => h1);
+    
+    mult_o <= h1 * wo1;
+    y <= resize(shift_right(mult_o, 8), WIDTH) + bo;
+end architecture;
+
+
+-- ============================================================================
+-- Réseau pour porte XOR - Architecture: 2 inputs ? 1 output
+-- Formule: XOR(x1, x2) = 1 si (x1 != x2), sinon 0
+-- ============================================================================
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity neural_xor_gate is
+    generic(
+        WIDTH : integer := 16
+    );
+    port(
+        x1, x2 : in  signed(WIDTH-1 downto 0);  -- 2 inputs
+        y      : out signed(WIDTH-1 downto 0)   -- 1 output
+    );
+end entity;
+
+architecture rtl of neural_xor_gate is
+    signal h1, h2 : signed(WIDTH-1 downto 0);
+
+    -- Neurone H1 : x1 AND (NOT x2)
+    constant w11 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant w12 : signed(WIDTH-1 downto 0) := to_signed(-256, WIDTH);
+    constant b1  : signed(WIDTH-1 downto 0) := to_signed(-128, WIDTH);
+
+    -- Neurone H2 : (NOT x1) AND x2
+    constant w21 : signed(WIDTH-1 downto 0) := to_signed(-256, WIDTH);
+    constant w22 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant b2  : signed(WIDTH-1 downto 0) := to_signed(-128, WIDTH);
+
+    -- Neurone de sortie (OR)
+    constant wo1 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant wo2 : signed(WIDTH-1 downto 0) := to_signed(256, WIDTH);
+    constant bo  : signed(WIDTH-1 downto 0) := to_signed(-128, WIDTH);
+
+    signal y_int : signed(WIDTH-1 downto 0);
+
+    component neuron_relu
+        generic(WIDTH : integer := 16);
+        port(
+            x1, x2 : in  signed(WIDTH-1 downto 0);
+            w1, w2 : in  signed(WIDTH-1 downto 0);
+            bias   : in  signed(WIDTH-1 downto 0);
+            y      : out signed(WIDTH-1 downto 0)
+        );
+    end component;
+begin
+    -- Couche cachée
+    H1_NEURON: neuron_relu
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, w1 => w11, w2 => w12, bias => b1, y => h1);
+
+    H2_NEURON: neuron_relu
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, w1 => w21, w2 => w22, bias => b2, y => h2);
+
+    -- Neurone de sortie (OR)
+    OUT_NEURON: neuron_relu
+        generic map(WIDTH => WIDTH)
+        port map(x1 => h1, x2 => h2, w1 => wo1, w2 => wo2, bias => bo, y => y);
+end architecture;
+
+
+-- ============================================================================
+-- TESTBENCH - Test chaque porte séparément
+-- ============================================================================
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+entity tb_neural_logic is
+end entity;
+
+architecture sim of tb_neural_logic is
+    constant WIDTH : integer := 16;
+    signal x1, x2 : signed(WIDTH-1 downto 0);
+    signal y_and, y_or, y_xor : signed(WIDTH-1 downto 0);
+    
+    function to_logic_bit(s : signed) return std_logic is
+    begin
+        if to_integer(s) > 128 then
+            return '1';
+        else
+            return '0';
+        end if;
+    end function;
+    
+begin
+    -- Instanciation des 3 portes en parallèle
+    AND_GATE: entity work.neural_and_gate
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, y => y_and);
+    
+    OR_GATE: entity work.neural_or_gate
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, y => y_or);
+    
+    XOR_GATE: entity work.neural_xor_gate
+        generic map(WIDTH => WIDTH)
+        port map(x1 => x1, x2 => x2, y => y_xor);
+
+    process
+        variable x1_bit, x2_bit : std_logic;
+        variable and_bit, or_bit, xor_bit : std_logic;
+    begin
+        report "=== TEST DES PORTES LOGIQUES AVEC RÉSEAU DE NEURONES ===";
+        report "Architecture: 2 inputs (x1, x2) ? 1 output (y)";
+        report "";
+        
+        -- Test toutes les combinaisons d'entrées
+        for i in 0 to 1 loop
+            for j in 0 to 1 loop
+                x1 <= to_signed(i * 256, WIDTH);
+                x2 <= to_signed(j * 256, WIDTH);
+                wait for 10 ns;
+                
+                x1_bit := std_logic'val(i + 2);
+                x2_bit := std_logic'val(j + 2);
+                and_bit := to_logic_bit(y_and);
+                or_bit := to_logic_bit(y_or);
+                xor_bit := to_logic_bit(y_xor);
+                
+                report "Inputs: x1=" & std_logic'image(x1_bit) & 
+                       ", x2=" & std_logic'image(x2_bit);
+                report "  ? AND output: " & std_logic'image(and_bit) & 
+                       " (raw: " & integer'image(to_integer(y_and)) & ")";
+                report "  ? OR  output: " & std_logic'image(or_bit) & 
+                       " (raw: " & integer'image(to_integer(y_or)) & ")";
+                report "  ? XOR output: " & std_logic'image(xor_bit) & 
+                       " (raw: " & integer'image(to_integer(y_xor)) & ")";
+                report "";
+            end loop;
+        end loop;
+        
+        report "=== TESTS TERMINÉS ===";
+        wait;
+    end process;
+end architecture;
